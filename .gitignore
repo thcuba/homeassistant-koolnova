@@ -12,3 +12,5 @@ __pycache__/
 
 # Project-local agent instructions: kept out of the public repo on purpose.
 CLAUDE.md
+.coverage
+htmlcov/

@@ -33,10 +33,30 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - name: Install the only runtime dependency of the vendored client
-        run: pip install requests
+      - name: Install the dependencies the suite needs without Home Assistant
+        # `requests` is the only runtime dependency of the vendored client; `voluptuous` is enough
+        # to run the config/options flow tests, which only need it to import — no Home Assistant.
+        run: pip install requests voluptuous
       - name: Run the test suite
-        run: python -m unittest discover -s tests -t . -v
+        # A skip counts as a success in unittest, so an accidental one hides the test for good.
+        # Only the two reasons that are expected here are allowed: the modules that need a real
+        # Home Assistant (run by the `tests-ha` job) and the version tests, which need the tags
+        # that `actions/checkout` does not fetch.
+        run: |
+          set -e
+          output=$(python -m unittest discover -s tests -t . -v 2>&1) || true
+          echo "$output"
+          echo "$output" | grep -qE "^(OK|FAILED)" || {
+            echo "::error::the suite produced no unittest verdict"
+            exit 1
+          }
+          echo "$output" | grep -q "^OK" || exit 1
+          unexpected=$(echo "$output" | grep "\.\.\. skipped" | grep -vE "needs Home Assistant|nessun tag nel repo|HEAD non e' un tag" || true)
+          if [ -n "$unexpected" ]; then
+            echo "::error::tests were skipped for an unexpected reason:"
+            echo "$unexpected"
+            exit 1
+          fi
 
   tests-ha:
     name: Tests (Home Assistant)

@@ -181,7 +181,7 @@ if HAVE_VOLUPTUOUS:
     )
 
 
-@unittest.skipUnless(HAVE_VOLUPTUOUS, "needs voluptuous (Home Assistant environment)")
+@unittest.skipUnless(HAVE_VOLUPTUOUS, "needs voluptuous")
 class TestKoolnovaConfigFlowSelectors(unittest.IsolatedAsyncioTestCase):
     """Test suite ensuring ConfigFlow and OptionsFlow use modern selectors."""
 
