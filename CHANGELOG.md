@@ -25,7 +25,8 @@ identical (see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#publishing-a-release)).
 - **The minimum Home Assistant version is now `2026.11.0`** (`hacs.json`), up from `2025.12.0`.
   The entity now uses the `native_*` temperature API, which is what that floor is for.
 - **Continuous integration is split in two.** `tests.yml` runs the suite on its own, once on
-  Python 3.13 without Home Assistant (the stubs cover the HA imports) and once on 3.14 against a
+  Python 3.13 without Home Assistant (module-level stubs stand in for the HA imports, except in
+  `test_sensor`, which needs a real one) and once on 3.14 against a
   real `homeassistant==2026.11.0`, failing per test module if anything is skipped as
   "needs Home Assistant" or reports a non-`OK` verdict. `validate.yml` keeps HACS/hassfest.
 
@@ -57,6 +58,18 @@ identical (see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#publishing-a-release)).
   `is_stop: false` is now sent unconditionally with a running mode. It stays **one** request, so
   nothing changes for the API rate limit, and the behaviour was verified on a real installation,
   where the system left the stopped state and became *ready*.
+- **Seven tests were skipped on every run and nobody noticed, because a skip is a success.**
+  `unittest` counts a skipped test as passing, so the `Tests` job stayed green while
+  `test_config_flow`'s seven selector tests never ran: they need `voluptuous` to import, not Home
+  Assistant, and that job installed `requests` alone. Twenty-three tests were skipped there in
+  total — those seven, the fourteen that genuinely need a real Home Assistant, and the two
+  version tests, which self-skip because `actions/checkout` does not fetch the tags. The
+  dependency is now installed in that job, the skip message reads `needs voluptuous` instead of
+  blaming a Home Assistant environment, and the job **fails on any skip it does not expect**:
+  only `needs Home Assistant`, `nessun tag nel repo` and `HEAD non e' un tag` are allowed, so the
+  next accidental skip is a red build instead of a silent hole. `tests/README.md` no longer claims
+  the Home Assistant side is uncovered: it lists what each file guards and which two modules need
+  a real installation.
 - **The project entity no longer offers `auto`.** There is no `auto` code in the project payload,
   so selecting it sent nothing at all and the only trace was a line in the log — reported by
   @DaniCai130, who tested 2.0.13 against the app ("auto → no effect: the project stays in the
