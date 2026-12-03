@@ -1,7 +1,6 @@
 """DataUpdateCoordinator for Koolnova."""
 
 import asyncio
-from concurrent.futures import ThreadPoolExecutor, as_completed
 import logging
 from datetime import datetime, timedelta
 from typing import Any
@@ -160,34 +159,31 @@ class KoolnovaDataUpdateCoordinator(DataUpdateCoordinator):
                 sensor["Room_humidity"] = humidity_map[room_id]
 
     def _fetch_hubs(self) -> list:
-        """Fetch all hub states concurrently to prevent N+1 query overhead."""
+        """Fetch the state of every hub, one request at a time.
+
+        This used to fan out over a ``ThreadPoolExecutor`` to solve an N+1: one
+        ``get_hub_state`` per hub, issued one after the other. That was worth it
+        when the calls could really overlap, but the request throttle is now
+        process-wide **and** serialising (``_RequestThrottle.wait_for_slot`` hands
+        out one slot at a time and refuses a second call while one is in flight),
+        so parallel callers only queue on the same brake: the total time is
+        N × ``MIN_REQUEST_INTERVAL`` either way. A plain loop says what actually
+        happens instead of pretending otherwise.
+        """
         hubs = []
         try:
             module_ids = self.client.search_all_ids()
-            hub_ids = module_ids.get("hub", [])
-            if not hub_ids:
-                return hubs
-
-            def _get_single_hub_state(hub_id):
+            for hub_id in module_ids.get("hub", []):
                 try:
                     hub_state = self.client.get_hub_state(hub_id)
-                    return {
-                        "Hub_id": hub_id,
-                        "State": hub_state.get("state"),
-                        "Mode": hub_state.get("mode"),
-                    }
                 except Exception as e:
                     _LOGGER.warning("Could not fetch state for hub %s: %s", hub_id, e)
-                    return None
-
-            max_workers = min(10, len(hub_ids))
-            with ThreadPoolExecutor(max_workers=max_workers) as executor:
-                futures = [executor.submit(_get_single_hub_state, hub_id) for hub_id in hub_ids]
-                for future in as_completed(futures):
-                    result = future.result()
-                    if result is not None:
-                        hubs.append(result)
-
+                    continue
+                hubs.append({
+                    "Hub_id": hub_id,
+                    "State": hub_state.get("state"),
+                    "Mode": hub_state.get("mode"),
+                })
         except Exception as e:
             _LOGGER.warning("Could not discover hubs: %s", e)
 

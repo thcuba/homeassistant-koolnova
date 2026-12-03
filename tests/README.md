@@ -36,7 +36,6 @@ git history in v1.2.6.
 | `test_switch.py` | the on/off switch payloads |
 | `test_sensor.py` | the zone sensors: which zones get an entity, units, unavailability — **needs a real Home Assistant** |
 | `test_config_flow.py` | the user and options steps with modern selectors, the temperature range guard, `heat_source` — needs `voluptuous` |
-| `test_coordinator_hub_performance.py` | the hub reads staying parallel instead of serialised |
 | `test_integration.py` | the real client → session → `requests` stack against a local `http.server`, i.e. the URL constants and the wire format rather than HA's plumbing |
 | `test_translations.py` | the translations keeping the structure of `strings.json` in every language |
 | `test_no_committed_secrets.py` | a credential or a real email address committed anywhere in the tree |

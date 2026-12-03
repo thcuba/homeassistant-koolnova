@@ -43,12 +43,26 @@ identical (see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#publishing-a-release)).
 
 ### Changed
 
+- **Il `ThreadPoolExecutor` degli hub è stato rimosso, e con lui il suo test.** Era nato l'11 ottobre
+  per risolvere un N+1 vero (un `get_hub_state` per hub, uno dopo l'altro), quando le richieste
+  potevano davvero sovrapporsi. Dal freno di 10 s (#107) e soprattutto dalla sua serializzazione
+  (#111) due chiamate non possono più essere in volo insieme: i thread di `_fetch_hubs` si mettono in
+  coda sullo stesso freno e il tempo totale è N × `MIN_REQUEST_INTERVAL` in ogni caso. `_fetch_hubs` è
+  ora un ciclo semplice, che dice cosa succede davvero invece di promettere un parallelismo che il
+  freno annulla. `tests/test_coordinator_hub_performance.py` è eliminato: stampava un benchmark ma
+  asseriva soltanto il numero di hub, e con il client mockato il freno non entrava nel quadro —
+  passava identico anche con la lettura sequenziale.
 - **Il freno delle richieste passa da 10 s a 12 s.** Koolnova banna l'IP sopra una
   richiesta ogni 30 s di media e non perdona singole infrazioni: il freno sale, non
   scende, e c'e' un test che impedisce di abbassarlo in silenzio.
 
 ### Fixed
 
+- **La documentazione del freno dice 12 s, non più 10 s.** `README.md` (due punti),
+  `docs/DEVELOPMENT.md` e `docs/TROUBLESHOOTING.md` citavano ancora il valore precedente alla #115,
+  quindi chi leggeva la doc per capire perché l'integrazione manda i comandi uno alla volta trovava un
+  numero che il codice non usa più. `docs/DEVELOPMENT.md` citava anche il `ThreadPoolExecutor` appena
+  rimosso.
 - **The integration no longer gets a PATCH the cloud silently drops, and a command that was not
   applied is no longer believed.** Measured on a real installation: after a stop, the project still
   carries its last `mode`, so leaving `off` asks for a mode identical to the stored one — and the
