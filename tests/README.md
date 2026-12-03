@@ -30,6 +30,7 @@ git history in v1.2.6.
 | `test_const_coordinator.py` | the project-mode table, `TopicModes` filtering and the payload helpers built on top of them |
 | `test_coordinator.py` | the sensor cache, the full/sensors-only cycle split and the hub reads |
 | `test_climate.py` | the project entity: payload shape (`mode` alone, flag alone, `off`), starting from stopped, the `last_sync` verification and a dropped command |
+| `test_climate_zone.py` | the zone and hub entities, which had no tests: the body of every command, the commands that must send nothing, the `status`/`speed` codes read back, availability, and a cloud error notifying instead of raising |
 | `test_climate_precision.py` | the temperature step/precision handling and rounding on both entities |
 | `test_binary_sensor.py` | connectivity/status entities, and the HA stubs every other module reuses |
 | `test_switch.py` | the on/off switch payloads |
