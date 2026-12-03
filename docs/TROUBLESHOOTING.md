@@ -11,10 +11,10 @@ integration over and over and do not lower the update interval: wait a few minut
 attempts. A ban shows up as connection errors that persist even though the credentials are correct.
 
 From now on the integration also **spaces its own requests**: no two HTTP calls leave less than
-10 s apart, login included, and the brake is shared by every entity and service, so a multi-zone
+12 s apart, login included, and the brake is shared by every entity and service, so a multi-zone
 command is sent one zone at a time (`Request throttle: waiting …` in the debug log). This removes
 the bursts, which were the shape of traffic most likely to look like abuse — but it does not make
-heavy automation free, and 10 s stays below the 30 s ban threshold on purpose, to keep commands
+heavy automation free, and 12 s stays below the 30 s ban threshold on purpose, to keep commands
 tolerable.
 
 ## The integration cannot connect / 404 errors in the logs
