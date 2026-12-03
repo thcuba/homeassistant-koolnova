@@ -29,6 +29,17 @@ identical (see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#publishing-a-release)).
   `test_sensor`, which needs a real one) and once on 3.14 against a
   real `homeassistant==2026.11.0`, failing per test module if anything is skipped as
   "needs Home Assistant" or reports a non-`OK` verdict. `validate.yml` keeps HACS/hassfest.
+- **The zone and hub climate entities now have tests, and they had none.** They are the entities a
+  user actually commands — a zone temperature, a fan speed, an on/off — and each command is a
+  PATCH to the cloud, so a wrong field name or a wrong code reaches the installation while Home
+  Assistant cheerfully reports the value it just wrote. `tests/test_climate_zone.py` pins the body
+  of every command (`setpoint_temperature`, `speed`, the zone `status`; `State`/`Mode` for the
+  hub), the rounding to the configured step, and above all the commands that must send
+  **nothing**: an out-of-range temperature, a fan label outside the table, an HVAC mode the
+  options do not offer. It also covers the read side (a `status` code the options do not offer
+  reads as `off`, availability follows the project's `is_online`, the raw codes stay visible in
+  the attributes) and a cloud error, which must notify instead of raising into the event loop.
+  Coverage of `climate.py` goes from 35% to 64% without touching the integration.
 
 ### Changed
 
