@@ -55,6 +55,12 @@ identical (see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#publishing-a-release)).
 - **Il freno delle richieste passa da 10 s a 12 s.** Koolnova banna l'IP sopra una
   richiesta ogni 30 s di media e non perdona singole infrazioni: il freno sale, non
   scende, e c'e' un test che impedisce di abbassarlo in silenzio.
+- **Rimosso `/devices/` dal ciclo delle richieste.** L'umidità di ogni stanza veniva letta
+  da un secondo endpoint, che costa un intervallo di 12 s a ogni ciclo completo (e a ogni
+  setup): un spreco, perché il booleano `topic_info.humidity` è falso su quasi tutti gli
+  account e il dato numerico arriva già nel payload delle zone (`topics/sensors/`), che il
+  client trasforma in `Room_humidity`. Eliminati `get_sensor_humidity_map()` e il suo test.
+  `Room_humidity` e `Room_co2` restano, alimentati dal payload principale.
 
 ### Fixed
 

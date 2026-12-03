@@ -74,8 +74,9 @@ approach that produced the documents above is in
 
 Two things are unavailable through the cloud API on most accounts, and both are reachable locally:
 
-- **Humidity** — the cloud reports `sensor.topic_info.humidity` as the boolean `false` (see
-  [`API.md`](API.md) under `GET /devices/`);
+- **Humidity** — every zone payload carries `humidity` (relative humidity in %, or `null`
+  without a probe); it is shown as `Room_humidity`. The project-level boolean
+  `topic_info.humidity` reads `false` on many accounts and is not consulted.
 - **The full register surface** — the controller exposes more than the cloud relays.
 
 The community integration
