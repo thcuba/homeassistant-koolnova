@@ -12,7 +12,7 @@ import unittest
 import asyncio
 from datetime import timedelta
 from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 _HERE = Path(__file__).resolve().parent
 _REPO = _HERE.parent
@@ -229,6 +229,124 @@ class TestKoolnovaCoordinator(unittest.TestCase):
             data = coordinator_instance._fetch_data_fallback()
 
         self.assertIsNone(data["projects"][0]["Topic_modes"])
+
+
+class TestHubDiscoveryOffStartupPath(unittest.IsolatedAsyncioTestCase):
+    """Hub discovery runs in the background, not during initial setup."""
+
+    def setUp(self):
+        self.hass = MagicMock()
+        self.config_entry = MagicMock()
+        self.config_entry.data = {
+            "email": "test@example.com",
+            "password": "password",
+            CONF_UPDATE_INTERVAL: 60,
+        }
+        self.config_entry.options = {}
+        self.config_entry.entry_id = "test_entry_id"
+        self.coordinator = KoolnovaDataUpdateCoordinator(
+            self.hass, self.config_entry
+        )
+
+    async def _run_in_executor(self, func, *args):
+        return func(*args)
+
+    def test_initial_fetch_skips_hubs_and_keeps_cached_ones(self):
+        self.coordinator.data = {
+            "projects": [],
+            "sensors": [],
+            "hubs": [{"Hub_id": "KEEP"}],
+        }
+        with patch.object(
+            self.coordinator.client, "get_project", return_value=[{"Topic_id": 1}]
+        ), patch.object(
+            self.coordinator.client, "get_sensors", return_value=[{"Room_id": 2}]
+        ), patch.object(self.coordinator, "_fetch_hubs") as fetch_hubs:
+            data = self.coordinator._fetch_data(include_hubs=False)
+
+        fetch_hubs.assert_not_called()
+        self.assertEqual(data["hubs"], [{"Hub_id": "KEEP"}])
+
+    def test_full_fetch_still_refreshes_hubs(self):
+        hubs = [{"Hub_id": "H1", "State": True, "Mode": "auto"}]
+        with patch.object(
+            self.coordinator.client, "get_project", return_value=[]
+        ), patch.object(
+            self.coordinator.client, "get_sensors", return_value=[]
+        ), patch.object(
+            self.coordinator, "_fetch_hubs", return_value=hubs
+        ) as fetch_hubs:
+            data = self.coordinator._fetch_data(include_hubs=True)
+
+        fetch_hubs.assert_called_once()
+        self.assertEqual(data["hubs"], hubs)
+
+    def test_devices_fallback_does_not_repeat_hub_discovery(self):
+        self.coordinator.data = {
+            "projects": [],
+            "sensors": [],
+            "hubs": [{"Hub_id": "KEEP"}],
+        }
+        devices = [
+            {
+                "project_name": "Home",
+                "sensor": {
+                    "id": 7,
+                    "name": "Living room",
+                    "topic_info": {"id": 42, "mode": "1"},
+                },
+            }
+        ]
+        with patch.object(
+            self.coordinator.client, "get_devices", return_value=devices
+        ), patch.object(self.coordinator, "_fetch_hubs") as fetch_hubs:
+            data = self.coordinator._fetch_data_fallback()
+
+        fetch_hubs.assert_not_called()
+        self.assertEqual(data["hubs"], [{"Hub_id": "KEEP"}])
+
+    async def test_initial_update_fetches_only_projects_and_sensors(self):
+        self.coordinator.data = {"projects": [], "sensors": [], "hubs": []}
+        self.coordinator.hass.async_add_executor_job = AsyncMock(
+            side_effect=self._run_in_executor
+        )
+        with patch.object(
+            self.coordinator,
+            "_fetch_data",
+            return_value={"projects": [], "sensors": [], "hubs": []},
+        ) as fetch_data:
+            await self.coordinator._async_update_data()
+
+        fetch_data.assert_called_once_with(False)
+
+    async def test_background_discovery_updates_data_and_notifies_once(self):
+        self.coordinator.hass.async_add_executor_job = AsyncMock(
+            side_effect=self._run_in_executor
+        )
+        self.coordinator.async_update_listeners = MagicMock()
+        hubs = [{"Hub_id": "H1", "State": True, "Mode": "auto"}]
+        with patch.object(
+            self.coordinator, "_fetch_hubs", return_value=hubs
+        ) as fetch_hubs:
+            await self.coordinator.async_discover_hubs()
+            await self.coordinator.async_discover_hubs()
+
+        fetch_hubs.assert_called_once()
+        self.assertEqual(self.coordinator.data["hubs"], hubs)
+        self.coordinator.async_update_listeners.assert_called_once()
+
+    async def test_background_discovery_failure_does_not_raise_or_notify(self):
+        self.coordinator.hass.async_add_executor_job = AsyncMock(
+            side_effect=self._run_in_executor
+        )
+        self.coordinator.async_update_listeners = MagicMock()
+        with patch.object(
+            self.coordinator, "_fetch_hubs", side_effect=RuntimeError("offline")
+        ):
+            await self.coordinator.async_discover_hubs()
+
+        self.assertEqual(self.coordinator.data["hubs"], [])
+        self.coordinator.async_update_listeners.assert_not_called()
 
 
 class TestRequestTimeout(unittest.TestCase):

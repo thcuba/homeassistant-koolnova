@@ -17,6 +17,11 @@ the bursts, which were the shape of traffic most likely to look like abuse — b
 heavy automation free, and 12 s stays below the 30 s ban threshold on purpose, to keep commands
 tolerable.
 
+Startup is fast even with a throttled API: the initial refresh only waits for projects and sensors.
+Hub discovery (one `/modules/` request plus one state request per hub) runs in the background
+after the integration is loaded, so hub entities can appear some seconds later. If hubs never
+appear, check the debug log for `Could not discover hubs`.
+
 ## The integration cannot connect / 404 errors in the logs
 
 A `404` from this API almost never means the route does not exist: it means the request did not

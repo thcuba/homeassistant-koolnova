@@ -31,6 +31,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Set up platforms
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
+    # Hub discovery costs 1 + N throttled requests; run it after the platforms
+    # are up so it never delays startup. Entities are added when it completes.
+    hubs_task = hass.async_create_task(coordinator.async_discover_hubs())
+    entry.async_on_unload(hubs_task.cancel)
+
     # Listen for options updates
     entry.async_on_unload(entry.add_update_listener(async_reload_entry))
 

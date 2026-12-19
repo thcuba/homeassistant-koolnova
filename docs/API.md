@@ -19,7 +19,9 @@ Base: `https://api.koolnova.com` (Django REST framework).
    also on repeated failed logins. The client enforces a minimum distance of
    `MIN_REQUEST_INTERVAL` (12 s) between any two HTTP calls, login included, and the brake is
    shared by the whole process (`KoolnovaClientSession._wait_for_request_slot`), so parallel
-   callers leave one at a time. This removes the bursts — a full refresh issues 3 + N requests,
+   callers leave one at a time. This removes the bursts — a full refresh issues 3 + N requests
+   (projects, sensors, `/modules/` and one `/hub/{id}/state` per hub; during initial setup the
+   last group is moved off the startup path into a background task),
    `koolnova.set_all_zones_mode` fires one PATCH per zone at the same instant — but 12 s is
    **not** by itself the 30 s ban threshold: what keeps the account safe is the low average
    (180 s polling, a full cycle every 20). Raise `MIN_REQUEST_INTERVAL` to 30 if a ban is ever
@@ -136,7 +138,9 @@ Updates the whole project.
 Legacy Koolnova controllers (a physical hub instead of per-zone devices) expose a few extra
 endpoints. These were contributed from a community fork and are covered by mocked unit tests only �
 **not verified against the live API**; if your account has no hub, `/modules/` answers nothing
-usable and the integration simply creates no hub entities.
+usable and the integration simply creates no hub entities. Hub discovery runs in the background
+after initial setup (the first refresh only loads projects and sensors), so hub entities may appear
+a little later; if the account reports hubs, a periodic full refresh still updates them.
 
 ### `GET /modules/`
 

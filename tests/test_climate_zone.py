@@ -11,10 +11,12 @@ What is pinned here: which body each command sends, which commands must send
 options do not offer), and the ``status`` code a zone reads back as its mode.
 """
 
+import asyncio
 import os
 import sys
 import unittest
 from datetime import datetime
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -28,6 +30,7 @@ from custom_components.koolnova import const  # noqa: E402
 from custom_components.koolnova.climate import (  # noqa: E402
     KoolnovaHubEntity,
     KoolnovaZoneEntity,
+    async_setup_entry,
 )
 from homeassistant.components.climate import HVACMode  # noqa: E402
 
@@ -360,6 +363,81 @@ class HubEntityTest(unittest.IsolatedAsyncioTestCase):
     async def test_the_preset_modes_are_the_three_the_cloud_knows(self):
         """``manual``, ``auto`` and ``planning``: anything else is not offered."""
         self.assertEqual(self._make_entity().preset_modes, ["manual", "auto", "planning"])
+
+
+class _FakeCoordinator:
+    def __init__(self, data):
+        self.data = data
+        self.last_update_success = True
+        self.listeners = []
+        self.hass = MagicMock()
+
+    def async_add_listener(self, callback, context=None):
+        self.listeners.append(callback)
+        return lambda: self.listeners.remove(callback)
+
+    def refresh(self):
+        for callback in list(self.listeners):
+            callback()
+
+
+class HubPlatformSetupTest(unittest.TestCase):
+    """Hub entities discovered after startup are added by the coordinator listener."""
+
+    def setUp(self):
+        self.added = []
+        self.unloads = []
+        self.entry = SimpleNamespace(
+            entry_id="entry1", async_on_unload=self.unloads.append
+        )
+
+    def _setup(self, data):
+        coordinator = _FakeCoordinator(data)
+        hass = SimpleNamespace(data={"koolnova": {"entry1": coordinator}})
+        asyncio.run(
+            async_setup_entry(
+                hass,
+                self.entry,
+                lambda entities, **kwargs: self.added.extend(entities),
+            )
+        )
+        return coordinator
+
+    def test_no_hub_entity_until_background_discovery_completes(self):
+        coordinator = self._setup({"projects": [], "sensors": [], "hubs": []})
+        self.assertEqual(self.added, [])
+
+        coordinator.data["hubs"] = [{"Hub_id": "H1", "State": True, "Mode": "auto"}]
+        coordinator.refresh()
+
+        self.assertEqual(
+            [entity._attr_unique_id for entity in self.added], ["entry1_hub_H1"]
+        )
+
+    def test_hubs_are_not_added_twice_and_new_ones_are_picked_up(self):
+        coordinator = self._setup({"projects": [], "sensors": [], "hubs": []})
+        coordinator.data["hubs"] = [{"Hub_id": "H1", "State": True, "Mode": "auto"}]
+        coordinator.refresh()
+        coordinator.refresh()
+
+        coordinator.data["hubs"].append(
+            {"Hub_id": "H2", "State": False, "Mode": "manual"}
+        )
+        coordinator.refresh()
+
+        self.assertEqual(
+            sorted(entity._attr_unique_id for entity in self.added),
+            ["entry1_hub_H1", "entry1_hub_H2"],
+        )
+
+    def test_listener_is_removed_on_unload(self):
+        coordinator = self._setup({"projects": [], "sensors": [], "hubs": []})
+        self.assertEqual(len(coordinator.listeners), 1)
+        self.assertEqual(len(self.unloads), 1)
+
+        self.unloads[0]()
+
+        self.assertEqual(coordinator.listeners, [])
 
 
 if __name__ == "__main__":

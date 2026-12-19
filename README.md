@@ -37,6 +37,9 @@ Requires Home Assistant 2026.11.0 or newer and a Koolnova app account.
 - ⏱️ **Request throttle**: two API calls never leave less than 12 s apart, shared by the whole
   process. A full refresh (3 + N requests) and a multi-zone command (one PATCH per zone) reach
   Koolnova spread out instead of in the same instant — which is what triggers the IP ban
+- ⚡ **Fast startup**: the first refresh loads only projects and sensors. Hub discovery (`/modules/`
+  plus one state request per hub) runs in the background after the platforms are up, and hub
+  entities appear when it completes. The throttle is unchanged; only what blocks startup is smaller
 - 🔄 **Staggered polling**: sensors every cycle, the more expensive project list cached
 - 🎛️ **Setup and intervals configurable from the UI**
 - 🌍 Translations: English, Spanish, Italian
