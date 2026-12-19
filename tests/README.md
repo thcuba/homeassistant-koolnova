@@ -27,10 +27,10 @@ git history in v1.2.6.
 | `test_session.py` | the login payload field (`email`, not `username`) and the browser headers, i.e. the v1.3.0 → v1.3.1 regression and issue #4; the request throttle and the auth-failure cooldown that prevent IP bans |
 | `test_client.py` | HTTP verbs and paths per endpoint (`PUT` for sensors, `PATCH` for topics) and response parsing |
 | `test_const.py` | the mode/status/fan code tables and their auto-generated inverses |
-| `test_const_coordinator.py` | the project-mode table, `TopicModes` filtering and the payload helpers built on top of them |
+| `test_const_coordinator.py` | the project-mode table, `TopicModes` filtering, the payload helpers built on top of them, and background hub discovery not blocking the initial refresh |
 | `test_coordinator.py` | the sensor cache, the full/sensors-only cycle split and the hub reads |
 | `test_climate.py` | the project entity: payload shape (`mode` alone, flag alone, `off`), starting from stopped, the `last_sync` verification and a dropped command |
-| `test_climate_zone.py` | the zone and hub entities, which had no tests: the body of every command, the commands that must send nothing, the `status`/`speed` codes read back, availability, and a cloud error notifying instead of raising |
+| `test_climate_zone.py` | the zone and hub entities, which had no tests: the body of every command, the commands that must send nothing, the `status`/`speed` codes read back, availability, a cloud error notifying instead of raising, and hub entities added dynamically once background discovery completes |
 | `test_climate_precision.py` | the temperature step/precision handling and rounding on both entities |
 | `test_binary_sensor.py` | connectivity/status entities, and the HA stubs every other module reuses |
 | `test_switch.py` | the on/off switch payloads |

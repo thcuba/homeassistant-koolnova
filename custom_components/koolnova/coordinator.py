@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import time
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -124,6 +125,7 @@ class KoolnovaDataUpdateCoordinator(DataUpdateCoordinator):
         )
         self.config_entry = config_entry
         self.data = {"projects": [], "sensors": [], "hubs": []}
+        self._hubs_discovery_started = False
 
         # Counter for periodic project updates
         self._project_update_counter = 0
@@ -169,6 +171,33 @@ class KoolnovaDataUpdateCoordinator(DataUpdateCoordinator):
             _LOGGER.warning("Could not discover hubs: %s", e)
 
         return hubs
+
+    async def async_discover_hubs(self) -> None:
+        """Discover hubs off the startup path.
+
+        ``/modules/`` plus one ``/hub/{id}/state`` per hub costs 1 + N throttled
+        requests, which is what used to hold up the first refresh and every
+        platform while Home Assistant waited for setup to finish. It now runs
+        once in the background after the platforms are loaded; hub entities are
+        added when the result arrives.
+        """
+        if self._hubs_discovery_started:
+            return
+        self._hubs_discovery_started = True
+        started = time.monotonic()
+        try:
+            hubs = await self.hass.async_add_executor_job(self._fetch_hubs)
+        except Exception as err:
+            _LOGGER.warning("Could not discover hubs: %s", err)
+            return
+        _LOGGER.debug(
+            "Hub discovery completed in %.1fs (%d hub(s))",
+            time.monotonic() - started,
+            len(hubs),
+        )
+        if hubs:
+            self.data["hubs"] = hubs
+            self.async_update_listeners()
 
     def _fetch_data_fallback(self) -> dict:
         """Fetch data using alternative 'devices' endpoint as fallback."""
@@ -219,30 +248,42 @@ class KoolnovaDataUpdateCoordinator(DataUpdateCoordinator):
                         "last_sync": topic_info.get("last_sync"),
                     }
 
-            hubs = self._fetch_hubs()
-
+            # Hubs are discovered in the background by async_discover_hubs();
+            # the fallback must not repeat that request chain.
             return {
                 "projects": list(projects_dict.values()),
                 "sensors": sensors,
-                "hubs": hubs
+                "hubs": list((self.data or {}).get("hubs", [])),
             }
         except Exception as err:
             _LOGGER.error("Fallback data fetch failed: %s", err)
             return None
 
-    def _fetch_data(self) -> dict:
-        """Fetch all data from Koolnova API. Called during initial setup."""
+    def _fetch_data(self, include_hubs: bool = True) -> dict:
+        """Fetch projects and sensors from the Koolnova API.
+
+        ``include_hubs=False`` is used for the initial refresh and fallback:
+        hub discovery costs 1 + N throttled requests (``/modules/`` plus one
+        ``/hub/{id}/state`` per hub), so it runs separately in the background
+        via :meth:`async_discover_hubs` instead of holding up startup.
+        Periodic full refreshes keep refreshing the hubs as before.
+        """
         try:
-            _LOGGER.debug("Fetching all data from Koolnova API (initial setup)")
+            _LOGGER.debug("Fetching projects and sensors from Koolnova API")
+            started = time.monotonic()
             try:
                 projects = self.client.get_project()
                 sensors = self.client.get_sensors()
 
-                # Also try to discover hubs even in primary mode if requested
-                hubs = self._fetch_hubs()
+                if include_hubs:
+                    hubs = self._fetch_hubs()
+                else:
+                    hubs = list((self.data or {}).get("hubs", []))
 
-                _LOGGER.debug("Successfully fetched %d projects, %d sensors and %d hubs",
-                             len(projects), len(sensors), len(hubs))
+                _LOGGER.debug(
+                    "Successfully fetched %d projects, %d sensors and %d hubs in %.1fs",
+                    len(projects), len(sensors), len(hubs), time.monotonic() - started,
+                )
                 return {"projects": projects, "sensors": sensors, "hubs": hubs}
             except Exception as e:
                 _LOGGER.warning("Primary fetch failed, trying fallback: %s", e)
@@ -331,7 +372,7 @@ class KoolnovaDataUpdateCoordinator(DataUpdateCoordinator):
                     _LOGGER.debug("Project update cycle reached (%d/%d): fetching projects + sensors",
                                 self._project_update_counter, self._project_update_frequency)
                     self._project_update_counter = 0  # Reset counter
-                    result = await self.hass.async_add_executor_job(self._fetch_data)
+                    result = await self.hass.async_add_executor_job(self._fetch_data, True)
 
                     # Fire event after full update
                     self.hass.bus.async_fire("koolnova_update_completed", {
@@ -365,10 +406,11 @@ class KoolnovaDataUpdateCoordinator(DataUpdateCoordinator):
                     
                     return result
             else:
-                # INITIAL SETUP: Fetch complete dataset and reset counter
-                _LOGGER.debug("Initial setup: fetching complete dataset (projects + sensors)")
+                # INITIAL SETUP: Fetch projects + sensors only and reset counter.
+                # Hubs are discovered in the background after platforms load.
+                _LOGGER.debug("Initial setup: fetching projects + sensors (hubs are discovered in background)")
                 self._project_update_counter = 0
-                result = await self.hass.async_add_executor_job(self._fetch_data)
+                result = await self.hass.async_add_executor_job(self._fetch_data, False)
 
                 # Fire event after initial setup
                 self.hass.bus.async_fire("koolnova_update_completed", {

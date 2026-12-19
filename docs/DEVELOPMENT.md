@@ -77,6 +77,17 @@ without serialising would still let two requests overlap (and `requests.Session`
 threads anyway). The brake lives on the class, not on the instance, because the ban is per IP —
 two config entries must not get two independent budgets.
 
+### Startup path
+
+The initial refresh calls `_fetch_data(include_hubs=False)`: it loads only projects and sensors,
+so project and zone entities are created as soon as those requests pass the throttle. After
+`async_forward_entry_setups` returns, `__init__.py` schedules `coordinator.async_discover_hubs()`
+as a background task (cancelled on unload). Discovery runs `/modules/` plus one `/hub/{id}/state`
+per hub through the same throttle, then notifies listeners. `climate.async_setup_entry` listens
+for that notification and adds any new `KoolnovaHubEntity` once; the `/devices/` fallback preserves
+existing hubs instead of triggering discovery again. Periodic full refreshes still call
+`_fetch_data(include_hubs=True)` and refresh hubs as before.
+
 ## Tests
 
 The vendored client is covered by `tests/`, which runs on the standard library alone — no pytest,

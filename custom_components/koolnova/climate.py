@@ -55,23 +55,42 @@ from .coordinator import KoolnovaDataUpdateCoordinator
 _LOGGER = logging.getLogger(__name__)
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    """Set up Koolnova climate entities."""
+    """Set up Koolnova climate entities.
+
+    Hubs are discovered in the background after startup, so their entities may
+    arrive later than projects and zones: the coordinator listener adds them
+    when ``coordinator.data["hubs"]`` is populated, exactly like the zone
+    sensor entities do for probes that start reporting later.
+    """
     coordinator = hass.data[DOMAIN][entry.entry_id]
     entities = []
 
-    if coordinator.data.get("projects"):
-        for proj in coordinator.data["projects"]:
+    data = coordinator.data or {}
+    if data.get("projects"):
+        for proj in data["projects"]:
             entities.append(KoolnovaProjectEntity(coordinator, entry, proj))
 
-    # Add Hub entities if any
-    if coordinator.data.get("hubs"):
-        for hub in coordinator.data["hubs"]:
-            entities.append(KoolnovaHubEntity(coordinator, entry, hub))
-
-    for sensor in coordinator.data.get("sensors", []):
+    for sensor in data.get("sensors", []):
         entities.append(KoolnovaZoneEntity(coordinator, entry, sensor))
 
-    async_add_entities(entities, update_before_add=False)
+    known_hub_ids = set()
+
+    def _add_new_hubs():
+        new = []
+        for hub in (coordinator.data or {}).get("hubs", []):
+            hub_id = hub.get("Hub_id")
+            if hub_id is None or hub_id in known_hub_ids:
+                continue
+            known_hub_ids.add(hub_id)
+            new.append(KoolnovaHubEntity(coordinator, entry, hub))
+        if new:
+            _LOGGER.debug("Adding %d Koolnova hub entity(ies)", len(new))
+            async_add_entities(new, update_before_add=False)
+
+    if entities:
+        async_add_entities(entities, update_before_add=False)
+    _add_new_hubs()
+    entry.async_on_unload(coordinator.async_add_listener(_add_new_hubs))
 
 
 class KoolnovaConfigMixin:

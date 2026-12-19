@@ -43,6 +43,15 @@ identical (see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#publishing-a-release)).
 
 ### Changed
 
+- **Avvio più rapido: la scoperta degli hub non blocca più il setup.** Il primo refresh caricava
+  anche `/modules/` e una `GET /hub/{id}/state` per ogni hub, tutti serializzati dal freno di 12 s:
+  con N hub il setup restava fermo circa `(N + 3) x 12 s` prima che qualsiasi entità comparisse.
+  Ora il refresh iniziale carica solo progetti e sensori, mentre la scoperta degli hub parte in
+  background dopo il caricamento delle piattaforme e le entità hub vengono aggiunte quando arriva
+  il risultato (`climate.async_setup_entry` ascolta il coordinator). Il freno resta a 12 s e il
+  ciclo completo periodico continua ad aggiornare anche gli hub; il fallback `/devices/` non
+  ripete la scoperta. Il tempo di attesa prima delle entità progetto/zone scende a circa due
+  richieste (login più progetti e sensori), gli hub compaiono dopo circa `(N + 1) x 12 s`.
 - **Il `ThreadPoolExecutor` degli hub è stato rimosso, e con lui il suo test.** Era nato l'11 ottobre
   per risolvere un N+1 vero (un `get_hub_state` per hub, uno dopo l'altro), quando le richieste
   potevano davvero sovrapporsi. Dal freno di 10 s (#107) e soprattutto dalla sua serializzazione
